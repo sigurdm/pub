@@ -285,6 +285,7 @@ class PackageLister {
             version,
             status.published,
             now: _now,
+            statusMap: statusMap,
           );
           if (reason == null) {
             allForbidden = false;
@@ -297,6 +298,9 @@ class PackageLister {
           final summary = switch (reasons.length == 1 ? reasons.single : null) {
             CooldownBlockReason.tooNew =>
               'all versions of ${id.name} are too new for the cooldown policy',
+            CooldownBlockReason.unstable =>
+              'all versions of ${id.name} are considered unstable by the '
+                  'cooldown policy',
             CooldownBlockReason.missingPublishedDate =>
               'all versions of ${id.name} lack publication dates required by '
                   'the cooldown policy',
@@ -349,8 +353,8 @@ class PackageLister {
     }
 
     // If a cooldown policy is defined, check if this specific version is
-    // blocked by minimum age or absolute cutoff date. If so, mark it as
-    // forbidden with a detailed reason explaining the policy constraint.
+    // blocked by minimum age, absolute cutoff date, or stability. If so, mark
+    // it as forbidden with a detailed reason explaining the policy constraint.
     if ((id.description, policiesWrapper?.cooldown)
         case (ResolvedHostedDescription(), final CooldownPolicy policy)
         when !id.isRoot &&
@@ -360,7 +364,13 @@ class PackageLister {
           statusMap[id.version] ??
           await id.toRef().source.status(id.toRef(), id.version, _systemCache);
       final published = status.published;
-      if (policy.blockReason(id.name, id.version, published, now: _now)
+      if (policy.blockReason(
+            id.name,
+            id.version,
+            published,
+            now: _now,
+            statusMap: statusMap,
+          )
           case final blockReason?) {
         _knownInvalidVersions = _knownInvalidVersions.union(id.version);
         final reasonPrefix = switch (blockReason) {
@@ -368,8 +378,15 @@ class PackageLister {
             policy.minAge != null
                 ? 'version ${id.version} of ${id.name} is too new '
                     '(released less than ${policy.minAge!.inDays} days ago)\n'
+                : published != null && !published.isAfter(policy.before!)
+                ? 'version ${id.version} of ${id.name} is too new '
+                    '(released less than ${_formatDays(policy.stability!)} '
+                    'before ${policy.before})\n'
                 : 'version ${id.version} of ${id.name} is too new '
                     '(released after ${policy.before})\n',
+          CooldownBlockReason.unstable =>
+            'version ${id.version} of ${id.name} is unstable '
+                '(newer release within ${_formatDays(policy.stability!)})\n',
           CooldownBlockReason.missingPublishedDate =>
             'version ${id.version} of ${id.name} lacks publication date '
                 'required by the cooldown policy\n',
@@ -647,4 +664,9 @@ class PackageLister {
           sdkOverrides[sdk.identifier] ?? sdk.version!,
         );
   }
+}
+
+String _formatDays(Duration duration) {
+  final days = duration.inDays;
+  return days == 1 ? '1 day' : '$days days';
 }

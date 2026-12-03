@@ -293,6 +293,9 @@ Consider using the Dart 2.19 sdk to migrate to null safety.''');
             latest.version,
             cache,
           );
+          // `latest` has no newer non-retracted compatible version above it
+          // (prereleases do not invalidate stable versions), so `statusMap`
+          // is not needed for evaluating stability here.
           latestCooldownBlockReason = cooldownPolicy.blockReason(
             latest.name,
             latest.version,
@@ -814,6 +817,8 @@ Future<void> _outputHuman(
         final reasonMessage = switch (blockReason) {
           CooldownBlockReason.tooNew =>
             'Version $version is too new for the cooldown policy.',
+          CooldownBlockReason.unstable =>
+            'Version $version is considered unstable by the cooldown policy.',
           CooldownBlockReason.missingPublishedDate =>
             'Version $version lacks a publication date required by the '
                 'cooldown policy.',
